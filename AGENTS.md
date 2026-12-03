@@ -37,7 +37,7 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 ├── .gitignore                 # Excludes .venv and .vault-password-file
 │
 ├── cachyos/                   # CachyOS post-installation configuration (host: tuxedo)
-│   ├── 000-base.yaml          # Ensure-mode base: user/sudoers, repos check, kernels, plasmalogin, DNS, chrony, timezone
+│   ├── 000-base.yaml          # Ensure-mode base: user/sudoers, repos check, kernels, plasmalogin, DNS, timesyncd, timezone
 │   ├── 010-configure.yaml     # User environment: packages, KDE settings, fish, SSH
 │   ├── 011-podman.yaml        # Podman installation and configuration
 │   ├── 020-developer.yaml     # Developer tools: Zed editor configuration
@@ -103,7 +103,7 @@ source .venv/bin/activate
 Fresh install is done with the official CachyOS installer (Btrfs + Limine + `linux-cachyos`); enable `sshd` on the target so Ansible can connect. Then run, in order:
 
 ```bash
-# Base: ensure user/sudoers, repos check, kernel headers + LTS fallback, SDDM, DNS, chrony, timezone
+# Base: ensure user/sudoers, repos check, kernel headers + LTS fallback, plasmalogin, DNS, timesyncd, timezone
 ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
 
 # User environment, podman, developer, AUR helper (paru), hardware, asdf

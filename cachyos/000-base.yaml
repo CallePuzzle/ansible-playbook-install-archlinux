@@ -112,22 +112,11 @@
       community.general.timezone:
         name: Europe/Madrid
 
-    - name: Install chrony
-      ansible.builtin.package:
-        name: chrony
-
-    - name: Configure chrony
-      ansible.builtin.copy:
-        dest: /etc/chrony.conf
-        content: |
-          pool pool.ntp.org iburst maxsources 4 offline
-          server time.cloudflare.com iburst nts
-          makestep 1.0 3
-          rtcsync
-
-    - name: Start and enable chrony
+    # CachyOS ya trae systemd-timesyncd activo por defecto: suficiente para un
+    # escritorio (chrony se reservaba para servidores/NTS y se ha descartado).
+    - name: Ensure systemd-timesyncd is enabled and running
       ansible.builtin.service:
-        name: chronyd
+        name: systemd-timesyncd
         state: started
         enabled: true
 
