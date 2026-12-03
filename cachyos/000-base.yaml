@@ -7,6 +7,8 @@
 # Ejecutar: ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
 - name: CachyOS base configuration
   hosts: cachyos
+  become: yes
+  become_method: sudo
   tasks:
     - name: Verify CachyOS repositories are configured
       ansible.builtin.command: grep -c cachyos /etc/pacman.conf
@@ -24,13 +26,10 @@
         groups: power,storage,wheel
         append: yes
 
-    - name: Add user to sudoers
-      community.general.sudoers:
-        name: allow-wheel-group
-        group: wheel
-        state: present
-        nopassword: false
-        commands: ALL
+    # NOTA: sin tarea de sudoers. El instalador de CachyOS ya configura sudo para
+    # wheel, y crear reglas aquí (p.ej. allow-wheel-group) ordena después de las
+    # reglas de usuario en /etc/sudoers.d y las deja sin efecto (última
+    # coincidencia gana en sudo).
 
     - name: Rank CachyOS mirrors
       ansible.builtin.command: cachyos-rate-mirrors
