@@ -300,7 +300,9 @@
     # la descifra automáticamente al pasar --vault-password-file (obligatorio).
     - name: Configure ssh private key
       copy:
-        content: "{{ lookup('ansible.builtin.file', playbook_dir + '/../files/id_ed25519') }}"
+        # El \n final es obligatorio: sin él OpenSSH rechaza la clave
+        # ("invalid format") porque copy no añade salto de línea al content.
+        content: "{{ lookup('ansible.builtin.file', playbook_dir + '/../files/id_ed25519') }}\n"
         dest: "/home/{{ ansible_ssh_user }}/.ssh/id_ed25519"
         owner: "{{ ansible_ssh_user }}"
         mode: 0600
