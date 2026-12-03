@@ -23,7 +23,7 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 - **Automation**: Ansible (Core)
 - **CachyOS (tuxedo)**: Btrfs filesystem, Limine bootloader, `linux-cachyos` kernel (+ `linux-cachyos-lts` fallback), repos v4 (x86-64-v4), `paru` AUR helper
 - **Arch legacy (msi)**: LUKS2 full disk encryption, LVM2, GRUB
-- **Desktop Environment**: KDE Plasma with SDDM display manager
+- **Desktop Environment**: KDE Plasma with plasmalogin display manager (CachyOS); SDDM on Arch legacy
 - **Shell**: Fish with fisher plugin manager
 - **Terminal**: Ghostty
 - **Editor**: Zed (primary)
@@ -37,7 +37,7 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 ├── .gitignore                 # Excludes .venv and .vault-password-file
 │
 ├── cachyos/                   # CachyOS post-installation configuration (host: tuxedo)
-│   ├── 000-base.yaml          # Ensure-mode base: user/sudoers, repos check, kernels, SDDM, DNS, chrony, timezone
+│   ├── 000-base.yaml          # Ensure-mode base: user/sudoers, repos check, kernels, plasmalogin, DNS, chrony, timezone
 │   ├── 010-configure.yaml     # User environment: packages, KDE settings, fish, SSH
 │   ├── 011-podman.yaml        # Podman installation and configuration
 │   ├── 020-developer.yaml     # Developer tools: Zed editor configuration
@@ -472,8 +472,8 @@ For GitHub Actions or similar CI:
 ### Inventory Connection Details
 
 From `inventory.ini`:
-- `tuxedo` (`cachyos` group): 192.168.1.139, user: cesar
-- `msi` (`arch` group): localhost (used during chroot/installation), user: cesar
+- `tuxedo` (`cachyos` group): local connection (ansible_connection=local; the controller runs on this machine), user: cesar
+- `msi` (`arch` group): localhost via SSH (used during chroot/installation), user: cesar
 - `desk` (`steamos` group): 192.168.1.173, user: deck
 
 All hosts use `StrictHostKeyChecking=no` for easier automation.

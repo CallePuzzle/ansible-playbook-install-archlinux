@@ -1,7 +1,8 @@
 ---
 # Configuración base de CachyOS (sustituye a archlinux/000-base.yaml para el host tuxedo).
-# El instalador de CachyOS ya crea el usuario, Plasma+SDDM, repos v4 y el kernel
-# linux-cachyos; este playbook los verifica y completa en modo "ensure".
+# El instalador de CachyOS ya crea el usuario, Plasma con plasmalogin (SDDM ya no se usa),
+# los repos optimizados (znver4/v4) y el kernel linux-cachyos; este playbook los
+# verifica y completa en modo "ensure".
 #
 # Ejecutar: ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
 - name: CachyOS base configuration
@@ -13,6 +14,8 @@
       changed_when: false
       failed_when: cachyos_repos.rc != 0
 
+    # El instalador de CachyOS ya crea el usuario con su contraseña: no se fuerza
+    # el hash antiguo para no sorprender tras una reinstalación.
     - name: Ensure user exists with expected groups
       ansible.builtin.user:
         name: "{{ user_name }}"
@@ -20,7 +23,6 @@
         group: users
         groups: power,storage,wheel
         append: yes
-        password: "{{ user_password_hash | trim }}"
 
     - name: Add user to sudoers
       community.general.sudoers:
@@ -47,19 +49,21 @@
           - wireless-regdb
           - xcursor-vanilla-dmz
 
-    - name: Ensure X and base packages
+    # El instalador de CachyOS ya trae Plasma 6.x con plasmalogin (SDDM ya no se
+    # usa ni existe como paquete); solo se aseguran paquetes de soporte.
+    - name: Ensure X support packages
       ansible.builtin.pacman:
         name:
           - mesa
-          - plasma
-          - sddm
+          - wireless-regdb
+          - xcursor-vanilla-dmz
 
     - name: Enable display and network services
       ansible.builtin.service:
         name: "{{ item }}"
         enabled: yes
       loop:
-        - sddm
+        - plasmalogin
         - NetworkManager
 
     - name: Enable systemd-resolved

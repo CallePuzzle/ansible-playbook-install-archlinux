@@ -20,7 +20,7 @@ $ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file c
 
 Notes:
 
-* `000-base.yaml` runs in "ensure" mode (the installer already creates the user and Plasma+SDDM) and installs `linux-cachyos-headers` + `linux-cachyos-lts` (boot fallback).
+* `000-base.yaml` runs in "ensure" mode (the installer already creates the user and Plasma with plasmalogin — SDDM is gone in Plasma 6.8) and installs `linux-cachyos-headers` + `linux-cachyos-lts` (boot fallback).
 * `040-hardware-tuxedo.yaml` installs the TUXEDO DKMS drivers and Control Center. Kernel workarounds are **disabled by default** (`tuxedo_workarounds: false` in `host_vars/tuxedo.yaml`); enable them only if the i8042 keyboard / Radeon 860M flickering bugs reappear.
 * To re-rank mirrors on demand: `--tags mirrors` on `000-base.yaml` (runs `cachyos-rate-mirrors`).
 
