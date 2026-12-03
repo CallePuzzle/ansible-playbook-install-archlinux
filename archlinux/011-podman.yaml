@@ -1,6 +1,6 @@
 ---
 - name: Install and configure Podman
-  hosts: all
+  hosts: arch
   become: yes
   become_method: sudo
   tags:

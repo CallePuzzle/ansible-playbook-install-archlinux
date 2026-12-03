@@ -1,6 +1,6 @@
 ---
 - name: Installation base
-  hosts: all
+  hosts: arch
   vars:
     ansible_ssh_user: root
   tasks:

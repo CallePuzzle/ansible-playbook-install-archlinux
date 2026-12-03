@@ -1,6 +1,6 @@
 ---
 - name: Configure Steam Deck Desktop
-  hosts: all
+  hosts: steamos
   tasks:
 
     - name: Disable readonly steamos

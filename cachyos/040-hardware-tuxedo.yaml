@@ -1,0 +1,153 @@
+---
+# Configuración de hardware del TUXEDO InfinityBook 14 Gen10 (AMD) sobre CachyOS.
+# Sustituye a archlinux/040-tuxedo.yaml (legacy Arch+GRUB).
+#
+# Cambios clave respecto al legacy:
+#   - Sin workarounds de kernel por defecto (issue #37): el kernel linux-cachyos
+#     es mainline reciente y los bugs de i8042/amdgpu pueden estar resueltos.
+#     Activar solo si el bug reaparece (tuxedo_workarounds: true en host_vars),
+#     validando uno a uno en Fase 4 del issue #37.
+#   - Bootloader Limine (default CachyOS): los kernel params van en
+#     /boot/limine.conf (kernel_cmdline), no en /etc/default/grub.
+#
+# Workarounds documentados (activables con tuxedo_workarounds):
+#   - Teclado tras suspender: i8042.reset i8042.nomux i8042.nopnp i8042.noloop
+#     Ref: https://wiki.archlinux.org/title/TUXEDO_InfinityBook_14_Gen10
+#     Ref: https://bbs.archlinux.org/viewtopic.php?pid=2241862#p2241862
+#   - Flickering Radeon 860M: amdgpu.dcdebugmask=0x410 amdgpu.sg_display=0
+#     + /etc/environment.d/90-amdgpu-kwin.conf (KWIN_DRM_*), ver legacy playbook
+#   - Batería en sleep: acpi.ec_no_wakeup=1
+- name: Configure TUXEDO hardware (CachyOS)
+  hosts: cachyos
+  vars:
+    tuxedo_workarounds: false
+  pre_tasks:
+    - name: Check initramfs tool (mkinitcpio)
+      ansible.builtin.stat:
+        path: /etc/mkinitcpio.conf
+      register: mkinitcpio_conf
+
+    - name: Check initramfs tool (dracut)
+      ansible.builtin.stat:
+        path: /usr/bin/dracut
+      register: dracut_bin
+  tasks:
+    - name: Install TUXEDO drivers from AUR
+      kewlfft.aur.aur:
+        name: "{{ item }}"
+        state: present
+        use: "{{ aur_helper | default('paru') }}"
+      become: yes
+      become_user: "{{ ansible_ssh_user }}"
+      loop:
+        - tuxedo-drivers-dkms
+        - tuxedo-control-center-bin
+        - tuxedo-yt6801-dkms-git
+
+    - name: Enable Tuxedo Control Center service
+      ansible.builtin.systemd:
+        name: tccd.service
+        enabled: yes
+        state: started
+      become: yes
+
+    - name: Create autostart directory
+      ansible.builtin.file:
+        path: "/home/{{ ansible_ssh_user }}/.config/autostart"
+        state: directory
+        owner: "{{ ansible_ssh_user }}"
+
+    - name: Configure Tuxedo Control Center tray autostart
+      ansible.builtin.copy:
+        dest: "/home/{{ ansible_ssh_user }}/.config/autostart/tuxedo-control-center-tray.desktop"
+        owner: "{{ ansible_ssh_user }}"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=Tuxedo Control Center
+          Exec=tuxedo-control-center --tray
+          Icon=tuxedo-control-center
+          Comment=Tuxedo Control Center Tray
+          X-GNOME-Autostart-enabled=true
+
+    - name: Configure kernel modules for TUXEDO
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/tuxedo.conf
+        content: |
+          tuxedo_keyboard
+          tuxedo_io
+        owner: root
+        group: root
+        mode: "0644"
+      become: yes
+      notify: Regenerate initramfs
+
+    - name: Configure TUXEDO charging profile
+      ansible.builtin.shell: |
+        echo "high_capacity" > /sys/bus/platform/drivers/tuxedo_keyboard/tuxedo_keyboard/charging_profile/charging_profile
+      become: yes
+      ignore_errors: true
+      changed_when: true
+
+    # --- Workarounds (desactivados por defecto, ver cabecera) ---
+    - name: Apply kernel workarounds (only when enabled)
+      when: tuxedo_workarounds | bool
+      block:
+        # Kernel params sobre Limine: se añaden a cada kernel_cmdline de /boot/limine.conf.
+        # Verificar tras el primer arranque con el kernel nuevo qué params siguen haciendo falta.
+        - name: Append workarounds to Limine kernel cmdline
+          ansible.builtin.replace:
+            path: /boot/limine.conf
+            regexp: '^(kernel_cmdline:.*?)( amdgpu\.dcdebugmask=0x410)?$'
+            replace: '\1 amdgpu.dcdebugmask=0x410 amdgpu.sg_display=0 acpi.ec_no_wakeup=1'
+          become: yes
+          register: limine_cmdline
+
+        - name: Configure AMDGPU modprobe options
+          ansible.builtin.copy:
+            dest: /etc/modprobe.d/amdgpu.conf
+            content: |
+              # Workarounds para AMD Radeon 860M (Krackan/Strix)
+              # Ref: https://bbs.archlinux.org/viewtopic.php?pid=2241862#p2241862
+              options amdgpu dcdebugmask=0x410
+              options amdgpu sg_display=0
+            owner: root
+            group: root
+            mode: "0644"
+          become: yes
+          notify: Regenerate initramfs
+
+        - name: Configure KWin environment workarounds for Wayland
+          ansible.builtin.copy:
+            dest: /etc/environment.d/90-amdgpu-kwin.conf
+            content: |
+              # Workaround para flickering en KDE con AMD Radeon 860M (Krackan)
+              # Ref: https://bbs.archlinux.org/viewtopic.php?pid=2241862#p2241862
+              KWIN_DRM_DISABLE_TRIPLE_BUFFERING=1
+              KWIN_DRM_NO_AMS=1
+            owner: root
+            group: root
+            mode: "0644"
+          become: yes
+
+        - name: Notify Limine config update
+          ansible.builtin.debug:
+            msg: >
+              Revisar /boot/limine.conf: los workarounds se han añadido a los
+              kernel_cmdline existentes. Comprobar que el arranque sigue OK
+              (entrada principal y fallback linux-cachyos-lts).
+          changed_when: limine_cmdline.changed
+
+  handlers:
+    - name: Regenerate initramfs
+      ansible.builtin.command: mkinitcpio -P
+      when: mkinitcpio_conf.stat.exists
+      become: yes
+      changed_when: true
+
+    - name: Regenerate initramfs (dracut)
+      ansible.builtin.command: dracut --regenerate-all --force
+      when: not mkinitcpio_conf.stat.exists and dracut_bin.stat.exists
+      become: yes
+      changed_when: true

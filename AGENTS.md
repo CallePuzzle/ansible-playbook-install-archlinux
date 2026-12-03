@@ -2,26 +2,27 @@
 
 ## Project Overview
 
-This repository contains Ansible playbooks for automating the installation and configuration of Arch Linux on various devices. It supports three main use cases:
+This repository contains Ansible playbooks for automating the installation and configuration of Linux on various devices. It supports three main use cases (multi-distro, see issue #37):
 
-1. **Fresh Arch Linux Installation** (`laptop/`): For installing Arch Linux from scratch on bare metal with LUKS encryption, LVM, and EFI boot
-2. **Post-Installation Configuration** (`archlinux/`): For configuring user environment, desktop settings, and applications after base installation
-3. **Steam Deck Configuration** (`steam-deck/`): For enabling desktop mode on Steam Deck devices running SteamOS
+1. **CachyOS Configuration** (`cachyos/`): Post-install configuration of the TUXEDO laptop, freshly installed with the official CachyOS installer (Btrfs + Limine + `linux-cachyos`). This is the primary flow for the `tuxedo` host.
+2. **Arch Linux Installation & Configuration** (`laptop/`, `archlinux/`): Legacy flow — install Arch from ISO (LUKS2+LVM+GRUB) and configure the user environment. Still used by the `msi` host.
+3. **Steam Deck Configuration** (`steam-deck/`): For enabling desktop mode on Steam Deck devices running SteamOS.
+
+Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 
 ### Supported Hosts
 
-| Host | Type | Description |
-|------|------|-------------|
-| `msi` | Laptop | MSI Modern 15 - Intel-based laptop |
-| `tuxedo` | Laptop | Tuxedo device - AMD-based laptop |
-| `desk` | Steam Deck | Steam Deck in desktop mode |
+| Host | Group | Type | Description |
+|------|-------|------|-------------|
+| `tuxedo` | `cachyos` | Laptop | TUXEDO InfinityBook 14 Gen10 - AMD (Radeon 860M), CachyOS (Btrfs + Limine) |
+| `msi` | `arch` | Laptop | MSI Modern 15 - Intel-based laptop, Arch Linux |
+| `desk` | `steamos` | Steam Deck | Steam Deck in desktop mode |
 
 ### Technology Stack
 
 - **Automation**: Ansible (Core)
-- **Encryption**: LUKS2 for full disk encryption
-- **Volume Management**: LVM2 with logical volumes for swap and root
-- **Boot**: EFI with systemd-boot style configuration via efibootmgr
+- **CachyOS (tuxedo)**: Btrfs filesystem, Limine bootloader, `linux-cachyos` kernel (+ `linux-cachyos-lts` fallback), repos v4 (x86-64-v4), `paru` AUR helper
+- **Arch legacy (msi)**: LUKS2 full disk encryption, LVM2, GRUB
 - **Desktop Environment**: KDE Plasma with SDDM display manager
 - **Shell**: Fish with fisher plugin manager
 - **Terminal**: Ghostty
@@ -31,25 +32,34 @@ This repository contains Ansible playbooks for automating the installation and c
 
 ```
 .
-├── inventory.ini              # Main inventory defining all hosts
+├── inventory.ini              # Hosts grouped by distro: cachyos, arch, steamos
 ├── .vault-password-file       # Ansible vault password (excluded from git)
 ├── .gitignore                 # Excludes .venv and .vault-password-file
 │
-├── archlinux/                 # Post-installation configuration playbooks
+├── cachyos/                   # CachyOS post-installation configuration (host: tuxedo)
+│   ├── 000-base.yaml          # Ensure-mode base: user/sudoers, repos check, kernels, SDDM, DNS, chrony, timezone
+│   ├── 010-configure.yaml     # User environment: packages, KDE settings, fish, SSH
+│   ├── 011-podman.yaml        # Podman installation and configuration
+│   ├── 020-developer.yaml     # Developer tools: Zed editor configuration
+│   ├── 030-aur.yaml           # AUR helper (paru, parametrizable via aur_helper)
+│   ├── 040-hardware-tuxedo.yaml  # TUXEDO DKMS drivers + tccd; kernel workarounds off by default
+│   └── 050-asdf.yaml          # asdf-vm and language plugins
+│
+├── archlinux/                 # LEGACY Arch post-installation playbooks (hosts: arch → msi)
 │   ├── 000-base.yaml          # Base system: user creation, Xorg/Plasma, mirror ranking
 │   ├── 010-configure.yaml     # User environment: packages, KDE settings, fish, SSH
 │   ├── 011-podman.yaml        # Podman installation and configuration
 │   ├── 020-developer.yaml     # Developer tools: Zed editor configuration
-│   ├── 030-aur.yaml           # AUR helper installation
-│   ├── 040-tuxedo.yaml        # Tuxedo-specific hardware/drivers
+│   ├── 030-aur.yaml           # AUR helper installation (yay)
+│   ├── 040-tuxedo.yaml        # Tuxedo hardware/drivers on Arch+GRUB (refuses to run on CachyOS)
 │   └── 050-asdf.yaml          # asdf-vm and language plugins
 │
-├── laptop/                    # Fresh installation playbooks (run from Arch ISO)
+├── laptop/                    # LEGACY fresh installation playbooks (run from Arch ISO)
 │   ├── 000-platform-base.yaml # Disk partitioning, LUKS, LVM, base packages
 │   ├── 005-mount-the-installation.yaml  # Mount existing installation
 │   └── 010-configure-chroot-env.yaml    # Chroot configuration, bootloader
 │
-├── steam-deck/                # Steam Deck specific playbooks
+├── steam-deck/                # Steam Deck specific playbooks (hosts: steamos → desk)
 │   ├── playbook.yaml          # Initial desktop mode setup
 │   ├── after-SO-upgrade.yaml  # Reinstall packages after SteamOS updates
 │   └── tasks/
@@ -57,13 +67,11 @@ This repository contains Ansible playbooks for automating the installation and c
 │
 ├── host_vars/                 # Host-specific variables (encrypted with vault)
 │   ├── msi.yaml              # MSI laptop: disk config, LUKS passwords, user hashes
-│   └── tuxedo.yaml           # Tuxedo device: similar configuration
+│   └── tuxedo.yaml           # Tuxedo/CachyOS: user hash, aur_helper, tuxedo_workarounds
 │
 └── files/                     # Static files to deploy
     ├── git.config            # Git configuration template
-    ├── id_rsa                # SSH private key (sensitive)
-    ├── id_rsa.pub            # SSH public key
-    ├── id_ed25519            # SSH Ed25519 private key (sensitive)
+    ├── id_ed25519            # SSH Ed25519 private key (sensitive, vault-encrypted)
     └── id_ed25519.pub        # SSH Ed25519 public key
 ```
 
@@ -90,7 +98,31 @@ source .venv/bin/activate
 
 ## Running Playbooks
 
-### Laptop Fresh Installation
+### CachyOS Configuration (tuxedo)
+
+Fresh install is done with the official CachyOS installer (Btrfs + Limine + `linux-cachyos`); enable `sshd` on the target so Ansible can connect. Then run, in order:
+
+```bash
+# Base: ensure user/sudoers, repos check, kernel headers + LTS fallback, SDDM, DNS, chrony, timezone
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
+
+# User environment, podman, developer, AUR helper (paru), hardware, asdf
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/010-configure.yaml -K
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/011-podman.yaml -K
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/020-developer.yaml -K
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/030-aur.yaml -K
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/040-hardware-tuxedo.yaml -K
+ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/050-asdf.yaml -K
+```
+
+Notes:
+
+* `-K` asks for the sudo password of the remote user (the installer already creates it).
+* `040-hardware-tuxedo.yaml` applies hardware workarounds only with `tuxedo_workarounds: true` (disabled by default; see issue #37 Fase 4 checklist).
+* Re-rank mirrors on demand: add `--tags mirrors` to `000-base.yaml`.
+* The private SSH key in `files/id_ed25519` is vault-encrypted; the `file` lookup decrypts it automatically thanks to `--vault-password-file` (always pass it, even for playbooks that do not seem to need secrets).
+
+### Laptop Fresh Installation (legacy, msi)
 
 This is a two-phase process run from the Arch Linux Live ISO:
 
@@ -108,9 +140,9 @@ root@archiso# exit
 root@archiso# reboot
 ```
 
-### Post-Installation Configuration
+### Post-Installation Configuration (legacy, msi)
 
-After the base system is installed and rebooted:
+After the base system is installed and rebooted (only for the `arch` group):
 
 ```bash
 # First run (as root, requires SSH root login temporarily enabled)
@@ -133,7 +165,26 @@ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file ste
 
 ## Host Variables Structure
 
-Host variables in `host_vars/` define device-specific configuration:
+Host variables in `host_vars/` define device-specific configuration.
+
+**tuxedo (CachyOS)** — the CachyOS installer handles disk layout (Btrfs + Limine), so there are no disk vars anymore:
+
+```yaml
+user_name: cesar
+
+# AUR helper (CachyOS ships paru)
+aur_helper: paru
+
+# Hardware workarounds (disabled by default, see cachyos/040-hardware-tuxedo.yaml)
+tuxedo_workarounds: false
+
+# Encrypted password hash (ansible-vault encrypted)
+user_password_hash: !vault |
+  $ANSIBLE_VAULT;1.1;AES256
+  ...
+```
+
+**msi (Arch legacy)** — disk vars used by the `laptop/` installation playbooks:
 
 ```yaml
 # Disk configuration
@@ -421,21 +472,26 @@ For GitHub Actions or similar CI:
 ### Inventory Connection Details
 
 From `inventory.ini`:
-- `msi`: localhost (used during chroot/installation), user: cesar
-- `tuxedo`: 192.168.1.134, user: cesar
-- `desk`: 192.168.22.25, user: deck
+- `tuxedo` (`cachyos` group): 192.168.1.139, user: cesar
+- `msi` (`arch` group): localhost (used during chroot/installation), user: cesar
+- `desk` (`steamos` group): 192.168.1.173, user: deck
 
 All hosts use `StrictHostKeyChecking=no` for easier automation.
 
 ## Workflow Summary
 
-1. **New laptop setup**:
+1. **New CachyOS laptop setup (tuxedo)**:
+   - Boot CachyOS ISO → official installer (Btrfs + Limine + `linux-cachyos`) → enable `sshd`
+   - Run in order: `cachyos/000-base.yaml` → `010-configure` → `011-podman` → `020-developer` → `030-aur` → `040-hardware-tuxedo` → `050-asdf`
+   - Validate hardware per issue #37 Fase 4 (suspend keyboard, Radeon 860M, tccd, NIC 2.5G)
+
+2. **New Arch laptop setup (legacy, msi)**:
    - Boot Arch ISO → Start SSH → Run `laptop/000-platform-base.yaml` → Run `laptop/010-configure-chroot-env.yaml` → Reboot
    - Run `archlinux/000-base.yaml` → Run `archlinux/010-configure.yaml` → Run `archlinux/020-developer.yaml`
 
-2. **Steam Deck setup**:
+3. **Steam Deck setup**:
    - Switch to desktop mode → Run `steam-deck/playbook.yaml`
-   - Optionally run `archlinux/020-developer.yaml` for Zed configuration
+   - Optionally run `cachyos/020-developer.yaml` (or `archlinux/`) for Zed configuration
 
-3. **After SteamOS update**:
+4. **After SteamOS update**:
    - Run `steam-deck/after-SO-upgrade.yaml` to restore packages

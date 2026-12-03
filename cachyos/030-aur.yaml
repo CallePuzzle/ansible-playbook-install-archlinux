@@ -1,0 +1,34 @@
+---
+# Helper AUR parametrizado (issue #37 decisión 4: paru por defecto, ya viene en CachyOS).
+# El helper se instala vía makepkg solo si falta; aur_packages se instala con el helper.
+- name: Install AUR helper and packages
+  hosts: cachyos
+  vars:
+    aur_helper: paru
+    aur_packages: [] # los paquetes AUR de hardware van en cachyos/040-hardware-tuxedo.yaml
+  tasks:
+    - name: Check if {{ aur_helper }} is installed
+      ansible.builtin.command: "which {{ aur_helper }}"
+      register: aur_helper_check
+      failed_when: false
+      changed_when: false
+
+    - name: Install {{ aur_helper }} using makepkg
+      kewlfft.aur.aur:
+        name: "{{ aur_helper }}"
+        state: present
+        use: makepkg
+      become: yes
+      become_user: "{{ ansible_ssh_user }}"
+      when: aur_helper_check.rc != 0
+
+    - name: Install AUR packages
+      kewlfft.aur.aur:
+        name: "{{ item }}"
+        state: present
+        use: "{{ aur_helper }}"
+        update_cache: yes
+      become: yes
+      become_user: "{{ ansible_ssh_user }}"
+      loop: "{{ aur_packages }}"
+      when: item != aur_helper

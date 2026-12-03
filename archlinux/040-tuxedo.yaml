@@ -1,9 +1,21 @@
 ---
+# LEGACY: playbook para el host tuxedo con Arch Linux + GRUB + LUKS/LVM.
+# El host tuxedo ahora es CachyOS (Btrfs + Limine): usar cachyos/040-hardware-tuxedo.yaml.
+# Se conserva como referencia de los workarounds de hardware en Arch.
 - name: Configure Tuxedo specific hardware and drivers
   hosts: tuxedo
   vars:
     vg_name: "{{ lvm_vg_name | default('Vol') }}"
   tasks:
+    - name: Refuse to run on CachyOS
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution != 'CachyOS'
+        fail_msg: >
+          Este playbook es legacy de Arch+GRUB y puede romper CachyOS (Btrfs+Limine).
+          Usa cachyos/040-hardware-tuxedo.yaml.
+        success_msg: Host Arch detectado, continuando
+
     # 1. Instalar drivers Tuxedo desde AUR
     - name: Install Tuxedo drivers from AUR
       kewlfft.aur.aur:

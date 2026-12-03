@@ -1,6 +1,6 @@
 ---
 - name: Installation base
-  hosts: all
+  hosts: arch
   tasks:
     - name: Install necessary packages
       pacman:

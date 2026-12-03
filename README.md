@@ -1,6 +1,28 @@
 # Ansible Playbook install Arch Linux
 
-Ansible playbook to install Arch Linux on a laptop and configure Steam Deck in desktop mode.
+Multi-distro automation (issue #37): configure **CachyOS** (`tuxedo`), **Arch Linux** (`msi`) and **SteamOS** (`desk`, Steam Deck in desktop mode).
+
+Hosts are grouped by distro in `inventory.ini` (`cachyos`, `arch`, `steamos`), so each playbook only touches its group.
+
+## CachyOS (tuxedo)
+
+Fresh install is done with the official CachyOS installer (Btrfs + Limine + `linux-cachyos`). Afterwards, apply the playbooks in this order:
+
+```bash
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/010-configure.yaml -K
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/011-podman.yaml -K
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/020-developer.yaml -K
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/030-aur.yaml -K
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/040-hardware-tuxedo.yaml -K
+$ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/050-asdf.yaml -K
+```
+
+Notes:
+
+* `000-base.yaml` runs in "ensure" mode (the installer already creates the user and Plasma+SDDM) and installs `linux-cachyos-headers` + `linux-cachyos-lts` (boot fallback).
+* `040-hardware-tuxedo.yaml` installs the TUXEDO DKMS drivers and Control Center. Kernel workarounds are **disabled by default** (`tuxedo_workarounds: false` in `host_vars/tuxedo.yaml`); enable them only if the i8042 keyboard / Radeon 860M flickering bugs reappear.
+* To re-rank mirrors on demand: `--tags mirrors` on `000-base.yaml` (runs `cachyos-rate-mirrors`).
 
 ## Python Virtual Environment
 
@@ -90,7 +112,7 @@ Tests are located in `molecule/default/`:
 - `converge.yml` - Playbooks to test
 - `verify.yml` - Verification tests
 
-## Laptop
+## Laptop (legacy)
 
 Download the latest Arch Linux ISO and write it to a USB stick.
 
@@ -130,7 +152,9 @@ root@archiso# exit
 root@archiso# reboot
 ```
 
-## Arch Linux
+## Arch Linux (msi)
+
+Legacy flow: install Arch Linux from the ISO (`laptop/`) and configure with `archlinux/`. Only the `msi` host still uses it.
 
 After installing Arch Linux, run the playbooks to configure the laptop.
 

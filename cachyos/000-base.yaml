@@ -1,0 +1,134 @@
+---
+# Configuración base de CachyOS (sustituye a archlinux/000-base.yaml para el host tuxedo).
+# El instalador de CachyOS ya crea el usuario, Plasma+SDDM, repos v4 y el kernel
+# linux-cachyos; este playbook los verifica y completa en modo "ensure".
+#
+# Ejecutar: ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
+- name: CachyOS base configuration
+  hosts: cachyos
+  tasks:
+    - name: Verify CachyOS repositories are configured
+      ansible.builtin.command: grep -c cachyos /etc/pacman.conf
+      register: cachyos_repos
+      changed_when: false
+      failed_when: cachyos_repos.rc != 0
+
+    - name: Ensure user exists with expected groups
+      ansible.builtin.user:
+        name: "{{ user_name }}"
+        uid: 1000
+        group: users
+        groups: power,storage,wheel
+        append: yes
+        password: "{{ user_password_hash | trim }}"
+
+    - name: Add user to sudoers
+      community.general.sudoers:
+        name: allow-wheel-group
+        group: wheel
+        state: present
+        nopassword: false
+        commands: ALL
+
+    - name: Rank CachyOS mirrors
+      ansible.builtin.command: cachyos-rate-mirrors
+      changed_when: true
+      tags:
+        - never
+        - mirrors
+
+    - name: Install kernel packages (headers for DKMS + LTS fallback)
+      ansible.builtin.pacman:
+        name:
+          - linux-cachyos-headers
+          - linux-cachyos-lts
+          - linux-cachyos-lts-headers
+          - dkms
+          - wireless-regdb
+          - xcursor-vanilla-dmz
+
+    - name: Ensure X and base packages
+      ansible.builtin.pacman:
+        name:
+          - mesa
+          - plasma
+          - sddm
+
+    - name: Enable display and network services
+      ansible.builtin.service:
+        name: "{{ item }}"
+        enabled: yes
+      loop:
+        - sddm
+        - NetworkManager
+
+    - name: Enable systemd-resolved
+      ansible.builtin.service:
+        name: systemd-resolved
+        enabled: yes
+        state: started
+
+    - name: Configure systemd-resolved
+      ansible.builtin.copy:
+        dest: /etc/systemd/resolved.conf
+        content: |
+          [Resolve]
+          DNS=1.1.1.1 1.0.0.1
+          FallbackDNS=8.8.8.8 8.8.4.4
+          DNSOverTLS=no
+          DNSSEC=no
+          MulticastDNS=yes
+      notify: restart systemd-resolved
+
+    - name: Configure NetworkManager to use systemd-resolved
+      ansible.builtin.copy:
+        dest: /etc/NetworkManager/NetworkManager.conf
+        content: |
+          # Configuration file for NetworkManager.
+          # See "man 5 NetworkManager.conf" for details.
+
+          [main]
+          dns=systemd-resolved
+
+    - name: Ensure resolv.conf is symlinked to systemd-resolved stub
+      ansible.builtin.file:
+        src: /run/systemd/resolve/stub-resolv.conf
+        dest: /etc/resolv.conf
+        state: link
+        force: yes
+
+    - name: Install necessary packages
+      ansible.builtin.pacman:
+        name:
+          - htop
+          - bind-tools
+          - usbutils
+
+    - name: Set timezone to Europa/España
+      community.general.timezone:
+        name: Europe/Madrid
+
+    - name: Install chrony
+      ansible.builtin.package:
+        name: chrony
+
+    - name: Configure chrony
+      ansible.builtin.copy:
+        dest: /etc/chrony.conf
+        content: |
+          pool pool.ntp.org iburst maxsources 4 offline
+          server time.cloudflare.com iburst nts
+          makestep 1.0 3
+          rtcsync
+
+    - name: Start and enable chrony
+      ansible.builtin.service:
+        name: chronyd
+        state: started
+        enabled: true
+
+  handlers:
+    - name: restart systemd-resolved
+      ansible.builtin.service:
+        name: systemd-resolved
+        state: restarted

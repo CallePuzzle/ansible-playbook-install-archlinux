@@ -1,6 +1,6 @@
 ---
 - name: Developer tools configuration
-  hosts: all
+  hosts: arch
   tasks:
     - name: Create zed config directory
       file:

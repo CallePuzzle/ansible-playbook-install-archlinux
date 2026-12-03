@@ -1,6 +1,6 @@
 ---
 - name: Install asdf-vm from AUR and language plugins
-  hosts: all
+  hosts: arch
   vars:
     asdf_plugins:
       - { name: nodejs, url: https://github.com/asdf-vm/asdf-nodejs.git }

@@ -1,45 +1,21 @@
 ---
-disk_name: "/dev/nvme0n1"
-
-# Esquema de particiones para GRUB (estilo TuxedoOS)
-boot_partition: "/dev/nvme0n1p1" # /boot - ext4 - 1GiB
-efi_partition: "/dev/nvme0n1p2" # /boot/efi - vfat - 512MiB
-luks_partition: "/dev/nvme0n1p3" # Encrypted container
-
-# Tamaños de particiones
-boot_partition_size: "1GiB"
-efi_partition_size: "512MiB"
-efi_partition_end: "1536MiB"
-luks_partition_start: "1537MiB"
-
-luks_device:
-  device: "/dev/nvme0n1p3"
-  name: "cryptlvm"
-  type: "luks2"
-
-luks_device_passphrase: !vault |
-  $ANSIBLE_VAULT;1.1;AES256
-  37303765613363366163343538363332356566313466623263616134386139343263623261393534
-  3432656266313236366438656130303732353233316630350a393762366462323362393434353161
-  33316433313033306661646533353936306230626332666533303133303962316431386433333966
-  6530313566666362310a383239336231383534646463396534633237303030336466356661383137
-  3831
-
-# VG name (default "Vol" en playbook genérico)
-lvm_vg_name: "system"
-
-lvm_partitions:
-  - name: swap
-    size: 16g
-    type: swap
-  - name: root
-    size: "100%FREE"
-    type: xfs
-    path: /
-
-cpu_vendor: amd
+# Host tuxedo — TUXEDO InfinityBook 14 Gen10 (AMD) con CachyOS (issue #37)
+# Reinstalación limpia (dic 2026): instalador CachyOS con defaults
+#   - Filesystem: Btrfs (subvolúmenes @, @home, ...)
+#   - Bootloader: Limine (/boot/limine.conf)
+#   - Kernel: linux-cachyos (+ linux-cachyos-lts como fallback)
+# El esquema antiguo de disco (LUKS2+LVM+XFS con GRUB) ya no aplica: las
+# variables disk_name/boot_partition/efi_partition/luks_*/lvm_* se eliminaron.
 
 user_name: cesar
+
+# Helper AUR (CachyOS trae paru por defecto)
+aur_helper: paru
+
+# Workarounds de hardware desactivados: con el kernel mainline de CachyOS no se
+# reproducen los bugs de i8042 (teclado tras suspender) ni el flickering de la
+# Radeon 860M. Activar solo si reaparecen (ver cachyos/040-hardware-tuxedo.yaml).
+tuxedo_workarounds: false
 
 user_password_hash: !vault |
   $ANSIBLE_VAULT;1.1;AES256

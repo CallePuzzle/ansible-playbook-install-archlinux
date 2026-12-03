@@ -1,6 +1,6 @@
 ---
 - name: Install AUR packages
-  hosts: all
+  hosts: arch
   vars:
     aur_packages:
       - yay
