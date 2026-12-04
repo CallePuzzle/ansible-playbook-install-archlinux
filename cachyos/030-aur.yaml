@@ -5,7 +5,26 @@
   hosts: cachyos
   vars:
     aur_helper: paru
-    aur_packages: [] # los paquetes AUR de hardware van en cachyos/040-hardware-tuxedo.yaml
+    # Lista AUR del plan de restauración (restore-execution-plan.md, punto 5, 2026-12-04).
+    # jsonnet no está en repos nativos; brave-bin se instala limpio (sin perfil viejo);
+    # los paquetes AUR de hardware van en cachyos/040-hardware-tuxedo.yaml
+    aur_packages:
+      - brave-bin
+      - stremio
+      - legcord
+      - flacon
+      - playwright
+      - oci-cli
+      - k0sctl-bin
+      - tanka-bin
+      - jsonnet-bundler-bin
+      - backblaze-b2-bin
+      - bruno-bin
+      - codegraph-rs-bin
+      - pdfcraft-bin
+      - pipeline-gtk
+      - psysonic
+      - jsonnet
   tasks:
     - name: Check if {{ aur_helper }} is installed
       ansible.builtin.command: "which {{ aur_helper }}"

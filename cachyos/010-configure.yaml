@@ -41,6 +41,28 @@
           # Icono de solaar en la bandeja de Plasma Wayland: sin esto cae a
           # Gtk.StatusIcon (XEmbed), que Plasma Wayland no muestra
           - libayatana-appindicator
+          # Paquetes nativos del plan de restauración (restore-execution-plan.md, punto 5)
+          - android-tools
+          - cue
+          - cuetools
+          - filezilla
+          - flatpak-kcm
+          - gimp
+          - handbrake
+          - krdp
+          - ollama-vulkan
+          - pass-otp
+          - perl-image-exiftool
+          - plasma-sdk
+          - plasma-vault
+          - proton-vpn-gtk-app
+          - sops
+          - soundconverter
+          - transmission-qt
+          - vim
+          # proton-vpn-gtk-app exige python-proton-vpn-api-core>=6.2.0 y el repo v4 de
+          # CachyOS va a veces por detrás (6.1.2); fijar repo explícito si pacman falla:
+          # ejecutar a mano `pacman -S extra/python-proton-vpn-api-core`
       become: yes
       become_method: sudo
 
@@ -241,31 +263,31 @@
       loop:
         - {
             option: "Switch One Desktop to the Left",
-            value: "Meta+Ctrl+Left,Ctrl+Alt+Left,Cambiar al escritorio de la izquierda",
+            value: "Ctrl+Alt+Left,Ctrl+Alt+Left,Cambiar al escritorio de la izquierda",
           }
         - {
             option: "Switch One Desktop to the Right",
-            value: "Meta+Ctrl+Right,Ctrl+Alt+Right,Cambiar al escritorio de la derecha",
+            value: "Ctrl+Alt+Right,Ctrl+Alt+Right,Cambiar al escritorio de la derecha",
           }
         - {
             option: "Window One Desktop to the Left",
-            value: "Meta+Ctrl+Shift+Left,Ctrl+Alt+Shift+Left,Ventana al escritorio de la izquierda",
+            value: "Ctrl+Alt+Shift+Left,Ctrl+Alt+Shift+Left,Ventana al escritorio de la izquierda",
           }
         - {
             option: "Window One Desktop to the Right",
-            value: "Meta+Ctrl+Shift+Right,Ctrl+Alt+Shift+Right,Ventana al escritorio de la derecha",
+            value: "Ctrl+Alt+Shift+Right,Ctrl+Alt+Shift+Right,Ventana al escritorio de la derecha",
           }
         - {
             option: "Window No Border",
-            value: "Meta+Backspace,none,Ocultar el borde de la ventana",
+            value: "Meta+Backspace,Meta+Backspace,Ocultar el borde de la ventana",
           }
         - {
             option: "Window Maximize",
-            value: "Meta+PgUp,Meta+PgUp\tMeta+Up,Maximizar la ventana",
+            value: "Meta+PgUp\tMeta+Up,Meta+PgUp\tMeta+Up,Maximizar la ventana",
           }
         - {
             option: "Window Minimize",
-            value: "Meta+PgDown,Meta+PgDown\tMeta+Down,Minimizar la ventana",
+            value: "Meta+PgDown\tMeta+Down,Meta+PgDown\tMeta+Down,Minimizar la ventana",
           }
         - {
             option: "Window Quick Tile Bottom Left",
@@ -367,6 +389,10 @@
           keybind = alt+left=goto_split:left
           keybind = alt+right=goto_split:right
           keybind = control+shift+z=toggle_split_zoom
+          # Pegar del PORTAPAPELES (el default de shift+insert pega de la
+          # selección primaria, que queda vacía cuando una app TUI escribe
+          # por OSC52 — p. ej. el yank de opencode)
+          keybind = shift+insert=paste_from_clipboard
 
     # Teclas muertas: ghostty compone ´ + a = á internamente y el IM de GTK4
     # se las come (sin esto no hay acentos; en el equipo Arch sí funcionaba por
