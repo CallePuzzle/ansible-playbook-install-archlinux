@@ -38,6 +38,9 @@
           - fish
           - ghostty
           - solaar
+          # Icono de solaar en la bandeja de Plasma Wayland: sin esto cae a
+          # Gtk.StatusIcon (XEmbed), que Plasma Wayland no muestra
+          - libayatana-appindicator
       become: yes
       become_method: sudo
 
@@ -220,6 +223,13 @@
         no_extra_spaces: true
         backup: true
 
+    # Formato de kglobalshortcutsrc: ACCION=DEFAULT,ACTIVO,etiqueta
+    # (el primer campo son los bindings por defecto de Plasma, el SEGUNDO es el
+    # atajo activo; los bindings múltiples se separan con tabulador).
+    # IMPORTANTE: kglobalaccel (integrado en kwin_wayland en Plasma 6) solo lee
+    # este fichero al arrancar kwin — si se edita con la sesión abierta, kwin
+    # mantiene sus atajos en memoria y reescribe el fichero al iniciar sesión.
+    # Los cambios aplican al cerrar y volver a entrar en la sesión.
     - name: kglobalshortcutsrc
       community.general.ini_file:
         path: "/home/{{ ansible_ssh_user }}/.config/kglobalshortcutsrc"
@@ -231,19 +241,19 @@
       loop:
         - {
             option: "Switch One Desktop to the Left",
-            value: "Ctrl+Alt+Left,Meta+Ctrl+Left,Cambiar al escritorio de la izquierda",
+            value: "Meta+Ctrl+Left,Ctrl+Alt+Left,Cambiar al escritorio de la izquierda",
           }
         - {
             option: "Switch One Desktop to the Right",
-            value: "Ctrl+Alt+Right,Meta+Ctrl+Right,Cambiar al escritorio de la derecha",
+            value: "Meta+Ctrl+Right,Ctrl+Alt+Right,Cambiar al escritorio de la derecha",
           }
         - {
             option: "Window One Desktop to the Left",
-            value: "Ctrl+Alt+Shift+Left,none,Ventana al escritorio de la izquierda",
+            value: "Meta+Ctrl+Shift+Left,Ctrl+Alt+Shift+Left,Ventana al escritorio de la izquierda",
           }
         - {
             option: "Window One Desktop to the Right",
-            value: "Ctrl+Alt+Shift+Right,none,Ventana al escritorio de la derecha",
+            value: "Meta+Ctrl+Shift+Right,Ctrl+Alt+Shift+Right,Ventana al escritorio de la derecha",
           }
         - {
             option: "Window No Border",
@@ -251,11 +261,11 @@
           }
         - {
             option: "Window Maximize",
-            value: "Meta+PgUp	Meta+Up,Meta+PgUp,Maximize Window",
+            value: "Meta+PgUp,Meta+PgUp\tMeta+Up,Maximizar la ventana",
           }
         - {
             option: "Window Minimize",
-            value: "Meta+PgDown	Meta+Down,Meta+PgDown,Minimize Window",
+            value: "Meta+PgDown,Meta+PgDown\tMeta+Down,Minimizar la ventana",
           }
         - {
             option: "Window Quick Tile Bottom Left",
@@ -289,6 +299,16 @@
             option: "Switch Window Right",
             value: "none,none,Switch to Window to the Right",
           }
+
+    # kglobalaccel (integrado en kwin_wayland en Plasma 6) SOLO lee este fichero
+    # al arrancar kwin: los cambios aplican en el siguiente inicio de sesión y
+    # `qdbus6 org.kde.KWin /KWin reconfigure` NO los recarga (comprobado en
+    # Plasma 6.8). En ejecución in-sesion, cerrar y volver a entrar para aplicar.
+    - name: Notice kglobalshortcutsrc changes need re-login
+      debug:
+        msg: >-
+          Los atajos de kglobalshortcutsrc se aplican en el siguiente inicio de
+          sesión de Plasma (kglobalaccel solo lee el fichero al arrancar kwin).
 
     - name: Create config ssh directory
       file:
@@ -347,6 +367,29 @@
           keybind = alt+left=goto_split:left
           keybind = alt+right=goto_split:right
           keybind = control+shift+z=toggle_split_zoom
+
+    # Teclas muertas: ghostty compone ´ + a = á internamente y el IM de GTK4
+    # se las come (sin esto no hay acentos; en el equipo Arch sí funcionaba por
+    # este override del backup, no por kxkbrc/locale/config de ghostty).
+    # Todas las ventanas heredan el entorno del singleton
+    # app-com.mitchellh.ghostty.service, incluso las que quedan en scopes
+    # transitorios, así que el drop-in cubre todo; si una versión futura lanzara
+    # superficies fuera del servicio, el Plan B es un drop-in de entorno en
+    # ~/.config/environment.d/ghostty-im.conf con GTK_IM_MODULE=simple.
+    - name: Create ghostty systemd user drop-in directory
+      file:
+        path: "/home/{{ ansible_ssh_user }}/.config/systemd/user/app-com.mitchellh.ghostty.service.d"
+        state: directory
+        owner: "{{ ansible_ssh_user }}"
+
+    - name: Configure ghostty systemd drop-in (GTK_IM_MODULE=simple)
+      copy:
+        dest: "/home/{{ ansible_ssh_user }}/.config/systemd/user/app-com.mitchellh.ghostty.service.d/override.conf"
+        owner: "{{ ansible_ssh_user }}"
+        content: |
+          [Service]
+          Environment=GTK_IM_MODULE=simple
+      notify: reload user systemd units
 
     - name: Set fish as default shell
       user:
@@ -461,3 +504,9 @@
       command: udevadm control --reload-rules
       become: yes
       become_method: sudo
+
+    - name: reload user systemd units
+      ansible.builtin.systemd:
+        daemon_reload: true
+        scope: user
+      changed_when: false
