@@ -35,6 +35,7 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 ├── inventory.ini              # Hosts grouped by distro: cachyos, arch, steamos
 ├── .vault-password-file       # Ansible vault password (excluded from git)
 ├── .gitignore                 # Excludes .venv and .vault-password-file
+├── .sops.yaml                 # sops+age encryption rules for files/secrets/
 │
 ├── cachyos/                   # CachyOS post-installation configuration (host: tuxedo)
 │   ├── 000-base.yaml          # Ensure-mode base: user/sudoers, repos check, kernels, plasmalogin, DNS, timesyncd, timezone
@@ -43,7 +44,8 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 │   ├── 020-developer.yaml     # Developer tools: Zed editor configuration
 │   ├── 030-aur.yaml           # AUR helper (paru, parametrizable via aur_helper)
 │   ├── 040-hardware-tuxedo.yaml  # TUXEDO DKMS drivers + tccd; kernel workarounds off by default
-│   └── 050-asdf.yaml          # asdf-vm and language plugins
+│   ├── 050-asdf.yaml          # asdf-vm, plugins and versions (deploys .tool-versions)
+│   └── 060-secrets.yaml       # Deploys sops-encrypted secrets from files/secrets/
 │
 ├── archlinux/                 # LEGACY Arch post-installation playbooks (hosts: arch → msi)
 │   ├── 000-base.yaml          # Base system: user creation, Xorg/Plasma, mirror ranking
@@ -72,7 +74,8 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 └── files/                     # Static files to deploy
     ├── git.config            # Git configuration template
     ├── id_ed25519            # SSH Ed25519 private key (sensitive, vault-encrypted)
-    └── id_ed25519.pub        # SSH Ed25519 public key
+    ├── id_ed25519.pub        # SSH Ed25519 public key
+    └── secrets/              # Secrets encrypted with sops+age (GPG key, npmrc, context7, OCI keys)
 ```
 
 ## Setup and Dependencies
@@ -88,7 +91,7 @@ source .venv/bin/activate
 pip install ansible
 
 # Install required Ansible collections
-ansible-galaxy collection install community.crypto community.general kewlfft.aur
+ansible-galaxy collection install community.crypto community.general kewlfft.aur community.sops
 ```
 
 **Important**: Always activate the virtual environment before running playbooks:
@@ -113,6 +116,10 @@ ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cac
 ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/030-aur.yaml -K
 ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/040-hardware-tuxedo.yaml -K
 ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/050-asdf.yaml -K
+
+# Secretos (sops+age: GPG, npmrc, context7, claves OCI); sin -K — no hay tareas con sudo.
+# Usa la clave age de ~/projects/age-key.txt (requiere binario `sops` en el controlador)
+ansible-playbook -i inventory.ini cachyos/060-secrets.yaml
 ```
 
 Notes:
@@ -246,6 +253,25 @@ ansible-vault edit host_vars/msi.yaml
 # View encrypted file
 ansible-vault view host_vars/msi.yaml
 ```
+
+### Secrets with sops + age
+
+`files/secrets/` holds secrets encrypted with sops+age (rules in `.sops.yaml`), deployed by
+`cachyos/060-secrets.yaml`. The age private key is NEVER in the repo: it lives in
+`~/projects/age-key.txt` (keep a copy in a password manager or an encrypted backup).
+Requires the `sops` binary on the controller (`sudo pacman -S sops`, or `~/.local/bin/sops`).
+
+```bash
+# Encrypt a new secret (the .sops.yaml rules select the age key)
+sops --encrypt --in-place files/secrets/<file>
+
+# Decrypt / inspect
+sops --decrypt files/secrets/<file>
+```
+
+Current contents: GPG private key (`gpg-private.gpg`), GPG revocation certificate
+(`gpg-revocation.cert`, deployed to `~/.gnupg/openpgp-revocs.d/`), npmrc with the GitHub
+Packages token, context7 API key, OCI API keys (`jilguedev`, `tf`).
 
 ### Password Hash Generation
 
@@ -482,7 +508,7 @@ All hosts use `StrictHostKeyChecking=no` for easier automation.
 
 1. **New CachyOS laptop setup (tuxedo)**:
    - Boot CachyOS ISO → official installer (Btrfs + Limine + `linux-cachyos`) → enable `sshd`
-   - Run in order: `cachyos/000-base.yaml` → `010-configure` → `011-podman` → `020-developer` → `030-aur` → `040-hardware-tuxedo` → `050-asdf`
+   - Run in order: `cachyos/000-base.yaml` → `010-configure` → `011-podman` → `020-developer` → `030-aur` → `040-hardware-tuxedo` → `050-asdf` → `060-secrets`
    - Validate hardware per issue #37 Fase 4 (suspend keyboard, Radeon 860M, tccd, NIC 2.5G)
 
 2. **New Arch laptop setup (legacy, msi)**:

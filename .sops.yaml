@@ -1,0 +1,8 @@
+---
+# Cifrado sops+age para secretos del repo.
+# La clave privada age NUNCA va al repo: vive en ~/projects/age-key.txt
+# (y en el gestor de contraseñas / copia cifrada). Para descifrar:
+#   export SOPS_AGE_KEY_FILE=$HOME/projects/age-key.txt
+creation_rules:
+  - path_regex: files/secrets/
+    age: age1fffgfwlmw8k9ln7ssdvtfz428etrnch4es5kv37d06h0t7lurghq3la73z
