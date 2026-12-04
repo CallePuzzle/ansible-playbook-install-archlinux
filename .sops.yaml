@@ -6,3 +6,6 @@
 creation_rules:
   - path_regex: files/secrets/
     age: age1fffgfwlmw8k9ln7ssdvtfz428etrnch4es5kv37d06h0t7lurghq3la73z
+  # Solo los *.sops.yaml de host_vars: los .yaml planos NO se cifran
+  - path_regex: host_vars/.*\.sops\.ya?ml$
+    age: age1fffgfwlmw8k9ln7ssdvtfz428etrnch4es5kv37d06h0t7lurghq3la73z

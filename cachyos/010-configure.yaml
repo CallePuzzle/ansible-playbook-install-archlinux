@@ -316,13 +316,13 @@
         state: directory
         owner: "{{ ansible_ssh_user }}"
 
-    # La clave privada está cifrada con ansible-vault en el repo; el lookup 'file'
-    # la descifra automáticamente al pasar --vault-password-file (obligatorio).
+    # La clave privada está cifrada con sops+age en files/secrets/; el lookup
+    # community.sops la descifra (requiere `sops` y la clave age en el controlador).
     - name: Configure ssh private key
       copy:
         # El \n final es obligatorio: sin él OpenSSH rechaza la clave
         # ("invalid format") porque copy no añade salto de línea al content.
-        content: "{{ lookup('ansible.builtin.file', playbook_dir + '/../files/id_ed25519') }}\n"
+        content: "{{ lookup('community.sops.sops', playbook_dir + '/../files/secrets/id_ed25519') }}\n"
         dest: "/home/{{ ansible_ssh_user }}/.ssh/id_ed25519"
         owner: "{{ ansible_ssh_user }}"
         mode: 0600

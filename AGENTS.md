@@ -33,7 +33,8 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 ```
 .
 ├── inventory.ini              # Hosts grouped by distro: cachyos, arch, steamos
-├── .vault-password-file       # Ansible vault password (excluded from git)
+├── ansible.cfg                # Enables community.sops vars plugin (auto-decrypt host_vars/*.sops.yaml)
+├── .vault-password-file       # LEGACY: solo para leer blobs vault históricos (excluded from git)
 ├── .gitignore                 # Excludes .venv and .vault-password-file
 ├── .sops.yaml                 # sops+age encryption rules for files/secrets/
 │
@@ -67,15 +68,16 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 │   └── tasks/
 │       └── packages.yaml      # Shared package management tasks (both playbooks)
 │
-├── host_vars/                 # Host-specific variables (encrypted with vault)
-│   ├── msi.yaml              # MSI laptop: disk config, LUKS passwords, user hashes
-│   └── tuxedo.yaml           # Tuxedo/CachyOS: user hash, aur_helper, tuxedo_workarounds
+├── host_vars/                 # Host-specific variables
+│   ├── msi.yaml              # MSI laptop: disk config, LVM, cpu_vendor (no secrets)
+│   ├── msi.sops.yaml         # MSI secrets (sops+age): LUKS passphrase, user password hash
+│   ├── tuxedo.yaml           # Tuxedo/CachyOS: aur_helper, tuxedo_workarounds (no secrets)
+│   └── tuxedo.sops.yaml      # Tuxedo secrets (sops+age): user password hash
 │
 └── files/                     # Static files to deploy
     ├── git.config            # Git configuration template
-    ├── id_ed25519            # SSH Ed25519 private key (sensitive, vault-encrypted)
     ├── id_ed25519.pub        # SSH Ed25519 public key
-    └── secrets/              # Secrets encrypted with sops+age (GPG key, npmrc, context7, OCI keys)
+    └── secrets/              # sops+age: GPG key + revocation cert, npmrc, context7, OCI keys, SSH private key
 ```
 
 ## Setup and Dependencies
@@ -107,15 +109,15 @@ Fresh install is done with the official CachyOS installer (Btrfs + Limine + `lin
 
 ```bash
 # Base: ensure user/sudoers, repos check, kernel headers + LTS fallback, plasmalogin, DNS, timesyncd, timezone
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/000-base.yaml -K
+ansible-playbook -i inventory.ini cachyos/000-base.yaml -K
 
 # User environment, podman, developer, AUR helper (paru), hardware, asdf
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/010-configure.yaml -K
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/011-podman.yaml -K
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/020-developer.yaml -K
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/030-aur.yaml -K
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/040-hardware-tuxedo.yaml -K
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file cachyos/050-asdf.yaml -K
+ansible-playbook -i inventory.ini cachyos/010-configure.yaml -K
+ansible-playbook -i inventory.ini cachyos/011-podman.yaml -K
+ansible-playbook -i inventory.ini cachyos/020-developer.yaml -K
+ansible-playbook -i inventory.ini cachyos/030-aur.yaml -K
+ansible-playbook -i inventory.ini cachyos/040-hardware-tuxedo.yaml -K
+ansible-playbook -i inventory.ini cachyos/050-asdf.yaml -K
 
 # Secretos (sops+age: GPG, npmrc, context7, claves OCI); sin -K — no hay tareas con sudo.
 # Usa la clave age de ~/projects/age-key.txt (requiere binario `sops` en el controlador)
@@ -127,7 +129,7 @@ Notes:
 * `-K` asks for the sudo password of the remote user (the installer already creates it).
 * `040-hardware-tuxedo.yaml` applies hardware workarounds only with `tuxedo_workarounds: true` (disabled by default; see issue #37 Fase 4 checklist).
 * Re-rank mirrors on demand: add `--tags mirrors` to `000-base.yaml`.
-* The private SSH key in `files/id_ed25519` is vault-encrypted; the `file` lookup decrypts it automatically thanks to `--vault-password-file` (always pass it, even for playbooks that do not seem to need secrets).
+* The private SSH key is sops-encrypted in `files/secrets/id_ed25519`; the `community.sops.sops` lookup decrypts it (requires `sops` binary + age key on the controller — see *Secrets with sops + age*). The `host_vars/*.sops.yaml` secrets load automatically via the vars plugin in `ansible.cfg`.
 
 ### Laptop Fresh Installation (legacy, msi)
 
@@ -135,10 +137,10 @@ This is a two-phase process run from the Arch Linux Live ISO:
 
 ```bash
 # Phase 1: Partition, encrypt, and install base system
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file laptop/000-platform-base.yaml -k
+ansible-playbook -i inventory.ini laptop/000-platform-base.yaml -k
 
 # Phase 2: Configure chroot environment and bootloader
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file laptop/010-configure-chroot-env.yaml -k
+ansible-playbook -i inventory.ini laptop/010-configure-chroot-env.yaml -k
 ```
 
 After installation, exit chroot and reboot:
@@ -153,28 +155,33 @@ After the base system is installed and rebooted (only for the `arch` group):
 
 ```bash
 # First run (as root, requires SSH root login temporarily enabled)
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file archlinux/000-base.yaml -k
+ansible-playbook -i inventory.ini archlinux/000-base.yaml -k
 
 # Subsequent runs (as user with sudo)
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file archlinux/010-configure.yaml -kK
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file archlinux/020-developer.yaml -kK
+ansible-playbook -i inventory.ini archlinux/010-configure.yaml -kK
+ansible-playbook -i inventory.ini archlinux/020-developer.yaml -kK
 ```
 
 ### Steam Deck Configuration
 
 ```bash
 # Initial desktop mode setup
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file steam-deck/playbook.yaml -kK
+ansible-playbook -i inventory.ini steam-deck/playbook.yaml -kK
 
 # After SteamOS upgrades (reinstalls packages)
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file steam-deck/after-SO-upgrade.yaml -kK
+ansible-playbook -i inventory.ini steam-deck/after-SO-upgrade.yaml -kK
 ```
+
+The `laptop/`, `archlinux/` and `steam-deck/` flows decrypt secrets too, so the machine
+running `ansible-playbook` (the controller) needs the `sops` binary and the age key.
 
 ## Host Variables Structure
 
-Host variables in `host_vars/` define device-specific configuration.
+Host variables live in `host_vars/` as two files per host: a plain `.yaml` (topology,
+config choices — safe to be public) and a `.sops.yaml` (secrets, encrypted with sops+age
+and auto-decrypted by the `community.sops.sops` vars plugin enabled in `ansible.cfg`).
 
-**tuxedo (CachyOS)** — the CachyOS installer handles disk layout (Btrfs + Limine), so there are no disk vars anymore:
+**tuxedo (CachyOS)** — `host_vars/tuxedo.yaml`:
 
 ```yaml
 user_name: cesar
@@ -184,14 +191,11 @@ aur_helper: paru
 
 # Hardware workarounds (disabled by default, see cachyos/040-hardware-tuxedo.yaml)
 tuxedo_workarounds: false
-
-# Encrypted password hash (ansible-vault encrypted)
-user_password_hash: !vault |
-  $ANSIBLE_VAULT;1.1;AES256
-  ...
 ```
 
-**msi (Arch legacy)** — disk vars used by the `laptop/` installation playbooks:
+…plus `host_vars/tuxedo.sops.yaml` (encrypted) with `user_password_hash`.
+
+**msi (Arch legacy)** — `host_vars/msi.yaml` (disk vars used by the `laptop/` installation playbooks):
 
 ```yaml
 # Disk configuration
@@ -205,11 +209,6 @@ luks_device:
   name: "cryptlvm"
   type: "luks2"
   uuid: "..."  # Optional, for boot cmdline
-
-# Encrypted passphrase (ansible-vault encrypted)
-luks_device_passphrase: !vault |
-  $ANSIBLE_VAULT;1.1;AES256
-  ...
 
 # LVM partitions
 lvm_partitions:
@@ -226,39 +225,39 @@ cpu_vendor: intel    # or amd
 
 # User settings
 user_name: cesar
-
-# Encrypted password hashes (ansible-vault encrypted)
-root_password_hash: !vault | ...
-user_password_hash: !vault | ...
 ```
+
+…plus `host_vars/msi.sops.yaml` (encrypted) with `luks_device_passphrase` and
+`user_password_hash`. Both are consumed transparently by `laptop/` and `archlinux/`
+playbooks — the vars plugin makes them look like any other host var.
+
+To change a secret: decrypt, edit, re-encrypt (`sops host_vars/tuxedo.sops.yaml` opens
+an editor with the plaintext).
 
 ## Security Considerations
 
-### Vault Usage
+### Vault (legacy)
 
-Sensitive data is encrypted with Ansible Vault:
-- LUKS passphrases
-- Root and user password hashes
-- SSH private keys (in `files/`)
+Ansible Vault was the previous encryption mechanism. It has been fully replaced by
+sops+age; the `--vault-password-file` flag is no longer needed for any playbook.
 
-**Managing vault secrets:**
-
-```bash
-# Encrypt a string for use in variables
-ansible-vault encrypt_string 'your_value' --name 'variable_name'
-
-# Edit encrypted file
-ansible-vault edit host_vars/msi.yaml
-
-# View encrypted file
-ansible-vault view host_vars/msi.yaml
-```
+⚠️ Old vault ciphertext remains in git history (`files/id_ed25519`, `host_vars/*.yaml`
+blobs). This is a **known, accepted risk**: the vault password is strong, and the
+deciding factors were documented in the 2026-12 migration (public repo + symmetric
+vault = permanent offline brute-force target going forward, which sops+age removes).
+Keep `.vault-password-file` only if you want to read pre-migration revisions.
 
 ### Secrets with sops + age
 
-`files/secrets/` holds secrets encrypted with sops+age (rules in `.sops.yaml`), deployed by
-`cachyos/060-secrets.yaml`. The age private key is NEVER in the repo: it lives in
-`~/projects/age-key.txt` (keep a copy in a password manager or an encrypted backup).
+Secrets are encrypted with sops+age (rules in `.sops.yaml`):
+- `files/secrets/` — GPG private key + revocation cert, npmrc, context7 key, OCI API
+  keys, SSH private key (`id_ed25519`)
+- `host_vars/*.sops.yaml` — per-host secrets (password hashes, LUKS passphrase),
+  loaded automatically by the vars plugin
+
+The age private key is NEVER in the repo: it lives in
+`~/projects/age-key.txt` (keep a copy in a password manager or an encrypted backup,
+and symlink it to `~/.config/sops/age/keys.txt` for the vars plugin).
 Requires the `sops` binary on the controller (`sudo pacman -S sops`, or `~/.local/bin/sops`).
 
 ```bash
@@ -271,11 +270,12 @@ sops --decrypt files/secrets/<file>
 
 Current contents: GPG private key (`gpg-private.gpg`), GPG revocation certificate
 (`gpg-revocation.cert`, deployed to `~/.gnupg/openpgp-revocs.d/`), npmrc with the GitHub
-Packages token, context7 API key, OCI API keys (`jilguedev`, `tf`).
+Packages token, context7 API key, OCI API keys (`jilguedev`, `tf`) and the SSH private
+key (`id_ed25519`, deployed by the `010-configure`/steam-deck flows).
 
 ### Password Hash Generation
 
-Generate SHA-512 password hashes for vault storage:
+Generate SHA-512 password hashes to store in `host_vars/*.sops.yaml`:
 
 ```bash
 # Using openssl (recommended)
@@ -292,11 +292,10 @@ password: "{{ user_password_hash | trim }}"
 
 ### SSH Keys
 
-The `files/` directory contains SSH private keys that are deployed to hosts:
-- `id_rsa` and `id_ed25519`: Private keys (mode 0600)
-- `id_rsa.pub` and `id_ed25519.pub`: Public keys
-
-These are git-tracked but marked as sensitive. Ensure proper permissions.
+The SSH key pair deployed to hosts:
+- `files/secrets/id_ed25519` (sops+age): private key, deployed with the
+  `community.sops.sops` lookup (mode 0600)
+- `files/id_ed25519.pub`: public key (not secret)
 
 ## Code Style Guidelines
 
@@ -373,7 +372,7 @@ ansible-playbook -i inventory.ini --list-tasks archlinux/000-base.yaml
 
 ```bash
 # Check mode - shows what would change without applying
-ansible-playbook -i inventory.ini --vault-password-file .vault-password-file --check archlinux/010-configure.yaml -kK
+ansible-playbook -i inventory.ini --check archlinux/010-configure.yaml -kK
 ```
 
 ### Linting
@@ -491,7 +490,7 @@ For GitHub Actions or similar CI:
 ### Common Issues
 
 1. **SSH connection failures**: Ensure target host has SSH running and credentials are correct
-2. **Vault password errors**: Verify `.vault-password-file` contains correct password
+2. **sops decryption errors**: Verify `sops` is on PATH and the age key is reachable (`~/projects/age-key.txt` or `SOPS_AGE_KEY_FILE`; the vars plugin needs it at `~/.config/sops/age/keys.txt`)
 3. **Collection not found**: Run `ansible-galaxy collection install` for required collections
 4. **Permission denied**: Use `-k` for SSH password or `-kK` for both SSH and sudo passwords
 

@@ -296,15 +296,24 @@
         state: directory
         owner: "{{ ansible_ssh_user }}"
 
-    - name: Configure ssh keys
+    - name: Configure ssh public key
       copy:
-        src: "../files/{{ item }}"
-        dest: "/home/{{ ansible_ssh_user }}/.ssh/{{ item }}"
+        src: "../files/id_ed25519.pub"
+        dest: "/home/{{ ansible_ssh_user }}/.ssh/id_ed25519.pub"
         owner: "{{ ansible_ssh_user }}"
         mode: 0600
-      loop:
-        - id_ed25519
-        - id_ed25519.pub
+      tags:
+        - ssh
+
+    # La clave privada está cifrada con sops+age en files/secrets/; el lookup
+    # community.sops la descifra (requiere `sops` y la clave age en el controlador).
+    - name: Configure ssh private key
+      copy:
+        # El \n final es obligatorio: sin él OpenSSH rechaza la clave
+        content: "{{ lookup('community.sops.sops', playbook_dir + '/../files/secrets/id_ed25519') }}\n"
+        dest: "/home/{{ ansible_ssh_user }}/.ssh/id_ed25519"
+        owner: "{{ ansible_ssh_user }}"
+        mode: 0600
       tags:
         - ssh
 
