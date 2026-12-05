@@ -30,6 +30,11 @@
       become_user: "{{ ansible_ssh_user }}"
       when: false
 
+    # Nota de integridad: asdf (Go, 0.14+) no permite fijar un ref al añadir un
+    # plugin (el --ref del asdf bash se eliminó), así que los repos upstream se
+    # instalan desde su rama por defecto. Repos de orgs canónicas de confianza
+    # (asdf-vm, asdf-community) usados como base de revisión; las VERSIONES
+    # instaladas sí quedan fijadas en .tool-versions.
     - name: Install asdf plugins
       shell: |
         asdf plugin add {{ item.name }} {{ item.url }}

@@ -435,13 +435,28 @@
         dest: "/home/{{ ansible_ssh_user }}/.config/fish/fish_plugins"
         owner: "{{ ansible_ssh_user }}"
         content: |
-          jorgebucaran/fisher
-          edc/bass
+          jorgebucaran/fisher@4.4.8
+          edc/bass@v1.0
           jorgebucaran/hydro
 
-    - name: Install fisher
+    # Fisher fijado a un release concreto: se descarga a un temporal, se
+    # verifica su SHA-256 y solo entonces se carga; el plugin se instala
+    # anclado al mismo tag (sin seguir la rama main móvil del repo).
+    - name: Install fisher (pinned release with checksum verification)
       shell: |
-        curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source && fisher install jorgebucaran/fisher
+        set -l fisher_url "https://raw.githubusercontent.com/jorgebucaran/fisher/a04308be92daa6cfecdbb0ca58b1e8508664cff2/functions/fisher.fish"
+        set -l fisher_sha256 "0fb6c81ae3003e95b5671766fa6c25c3597066e29965b7772f6c1b007387356d"
+        set -l fisher_tmp (mktemp)
+        curl -sL $fisher_url -o $fisher_tmp
+        set -l actual_sha (sha256sum $fisher_tmp | string split ' ')[1]
+        if test "$actual_sha" != "$fisher_sha256"
+            echo "ERROR: checksum de fisher.fish no coincide ($actual_sha)"
+            rm -f $fisher_tmp
+            exit 1
+        end
+        source $fisher_tmp; and fisher install jorgebucaran/fisher@4.4.8; set -l install_status $status
+        rm -f $fisher_tmp
+        exit $install_status
       args:
         executable: /usr/bin/fish
       become: yes

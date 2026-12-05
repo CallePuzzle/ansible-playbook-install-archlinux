@@ -1,3 +1,8 @@
 .vault-password-file
 .venv
 venv
+
+# Documentos operativos personales (no publicar en repo público)
+backup-restore-plan.md
+restore-execution-plan.md
+SECURITY_AUDIT_REPORT.md

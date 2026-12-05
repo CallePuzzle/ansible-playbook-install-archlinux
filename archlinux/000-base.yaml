@@ -78,10 +78,10 @@
         dest: /etc/systemd/resolved.conf
         content: |
           [Resolve]
-          DNS=1.1.1.1 1.0.0.1
-          FallbackDNS=8.8.8.8 8.8.4.4
-          DNSOverTLS=no
-          DNSSEC=no
+          DNS={{ resolved_dns | default('1.1.1.1 1.0.0.1') }}
+          FallbackDNS={{ resolved_fallback_dns | default('8.8.8.8 8.8.4.4') }}
+          DNSOverTLS=opportunistic
+          DNSSEC=allow-downgrade
           MulticastDNS=yes
       notify: restart systemd-resolved
 

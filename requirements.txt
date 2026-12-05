@@ -1,0 +1,16 @@
+# Entorno Python del controlador Ansible — versiones fijadas.
+# Auditado con pip-audit (dic 2026): sin vulnerabilidades conocidas.
+# Reinstalar con:  pip install -r requirements.txt
+ansible==15.1.0
+ansible-core==2.22.1
+cffi==2.1.1
+cryptography==51.0.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+packaging==26.4
+pycparser==3.12
+PyYAML==6.0.4
+resolvelib==1.2.1
+
+# Herramientas de testing/dev opcionales (no fijadas aquí, instalar aparte):
+#   molecule molecule-podman ansible-compat ansible-lint

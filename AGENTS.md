@@ -89,8 +89,8 @@ Inventory groups select the distro: `cachyos`, `arch`, `steamos`.
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Install Ansible
-pip install ansible
+# Install Ansible (versiones fijadas y auditadas con pip-audit)
+pip install -r requirements.txt
 
 # Install required Ansible collections
 ansible-galaxy collection install community.crypto community.general kewlfft.aur community.sops
